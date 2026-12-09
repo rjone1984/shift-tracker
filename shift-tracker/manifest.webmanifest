@@ -1,11 +1,11 @@
 {
-  "name": "Padeswood Shift Tracker",
-  "short_name": "Padeswood",
+  "name": "Padeswood Works Shift Tracker",
+  "short_name": "Shift Tracker",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f2f4f8",
-  "theme_color": "#f2f4f8",
+  "background_color": "#fbfdff",
+  "theme_color": "#fbfdff",
   "icons": [
     {
       "src": "./icon.svg",
