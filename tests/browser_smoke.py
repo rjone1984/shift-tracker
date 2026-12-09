@@ -32,8 +32,8 @@ def run():
         engine = os.getenv("SHIFT_BROWSER", "chromium")
         binary = os.getenv("SHIFT_CHROMIUM") if engine == "chromium" else None
         browser = getattr(playwright, engine).launch(**({"executable_path": binary} if binary else {}))
-        for width, mobile in [(390, True), (1200, False)]:
-            context = browser.new_context(viewport={"width": width, "height": 844}, is_mobile=mobile, has_touch=mobile, color_scheme="dark" if mobile else "light")
+        for width, mobile in [(320, True), (390, True), (1200, False)]:
+            context = browser.new_context(viewport={"width": width, "height": 844}, is_mobile=mobile, has_touch=mobile, reduced_motion="reduce", color_scheme="dark" if mobile else "light")
             page = context.new_page()
             page.clock.set_fixed_time(NOW)
             page.add_init_script("""Object.defineProperty(navigator,'share',{
@@ -76,7 +76,17 @@ def run():
             page.get_by_role("button", name="Summary", exact=True).click()
             expect(page.locator(".page")).to_contain_text("Dec")
             page.get_by_role("button", name="Search", exact=True).click()
-            page.locator("input[type=date]").fill("2026-12-09")
+            date_input = page.get_by_label("Search by Date", exact=True)
+            expect(date_input).to_have_value("")
+            input_box = date_input.bounding_box()
+            panel_box = page.locator("#tracker-view").bounding_box()
+            assert input_box["width"] <= min(256, panel_box["width"])
+            assert input_box["x"] + input_box["width"] <= width
+            date_input.evaluate("(node) => window.originalDateInput = node")
+            date_input.focus()
+            date_input.fill("2026-12-09")
+            assert date_input.evaluate("(node) => node === window.originalDateInput")
+            expect(date_input).to_be_focused()
             expect(page.get_by_text("All shifts on 9 Dec 2026")).to_be_visible()
             page.get_by_role("button", name="Share this day").click()
             visible_share = page.evaluate("sharedShift.text")
@@ -85,6 +95,10 @@ def run():
             page.get_by_role("button", name="Share this day").click()
             assert page.evaluate("sharedShift.text").splitlines()[2:] == visible_share.splitlines()[2:]
             page.locator("input[type=date]").fill("2026-12-09")
+            date_input.fill("")
+            expect(page.get_by_role("button", name="Share this day")).to_have_count(0)
+            assert date_input.evaluate("(node) => node === window.originalDateInput")
+            date_input.fill("2026-12-09")
             assert "Previously stored note" not in page.evaluate("sharedShift.text")
             expect(page.get_by_text("Previously stored note", exact=False)).to_have_count(0)
             page.emulate_media(color_scheme="light" if mobile else "dark")
