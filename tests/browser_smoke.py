@@ -1,0 +1,136 @@
+"""Run the Shift Tracker smoke tests using Playwright Chromium or WebKit."""
+import datetime as dt
+import os
+import socket
+import threading
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+
+BASE = os.getenv("SHIFT_TRACKER_URL")
+offline = threading.Event()
+
+
+class StaticFiles(SimpleHTTPRequestHandler):
+    def do_GET(self):
+        if offline.is_set():
+            self.close_connection = True
+            self.connection.shutdown(socket.SHUT_RDWR)
+            return
+        super().do_GET()
+
+    def log_message(self, *args):
+        pass
+NOW = dt.datetime(2026, 12, 9, 12, tzinfo=dt.timezone.utc)
+
+
+def run():
+    with sync_playwright() as playwright:
+        engine = os.getenv("SHIFT_BROWSER", "chromium")
+        binary = os.getenv("SHIFT_CHROMIUM") if engine == "chromium" else None
+        browser = getattr(playwright, engine).launch(**({"executable_path": binary} if binary else {}))
+        for width, mobile in [(390, True), (1200, False)]:
+            context = browser.new_context(viewport={"width": width, "height": 844}, is_mobile=mobile, has_touch=mobile, color_scheme="dark" if mobile else "light")
+            page = context.new_page()
+            page.clock.set_fixed_time(NOW)
+            page.add_init_script("""Object.defineProperty(navigator,'share',{
+                value:async (data)=>{window.sharedShift=data;}});
+                localStorage.setItem("padeswood.shift-tracker.theme","dark");
+                localStorage.setItem("pw_theme","dark");
+                localStorage.setItem("padeswood.shift-tracker.device.v1",
+                  '{"notes":{"A":{"2026-11-9":"Previously stored note"}},"swaps":{}}');
+
+            """)
+            errors, external = [], []
+            page.on("console", lambda msg: errors.append(msg.text) if "Content Security Policy" in msg.text else None)
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.on("request", lambda request: external.append(request.url) if not request.url.startswith(BASE) else None)
+            page.goto(BASE, wait_until="networkidle")
+            expect(page.locator("h1")).to_have_text("Shift Tracker")
+            expect(page.locator("footer .tracker-credit")).to_have_text("Created by Rob Jones")
+            expect(page.locator("footer .tracker-credit")).to_be_visible()
+            expect(page.locator(".tracker-shell, #splash, #bootShield, #licenceOverlay, input[type=password]")).to_have_count(0)
+            expect(page.locator(".pill")).to_have_count(5)
+            expect(page.locator("html")).to_have_css("color-scheme", "dark" if mobile else "light")
+            expect(page.locator("#app-wrap")).to_have_css("background-color", "rgb(8, 11, 16)" if mobile else "rgb(251, 253, 255)")
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            tab_bar = page.get_by_role("group", name="Tracker views")
+            top = tab_bar.bounding_box()["y"]
+            for view in ["Calendar", "Summary", "Search", "Today"]:
+                chosen = tab_bar.get_by_role("button", name=view, exact=True)
+                chosen.click()
+                expect(chosen).to_have_attribute("aria-pressed","true")
+                assert abs(tab_bar.bounding_box()["y"] - top) < 1, f"The tab bar moved on {view}: {top} to {tab_bar.bounding_box()} (scroll {page.evaluate("scrollY")})"
+            tab_bar.get_by_role("button",name="Calendar",exact=True).focus()
+            page.keyboard.press("Enter")
+            expect(tab_bar.get_by_role("button",name="Calendar",exact=True)).to_be_focused()
+            page.locator(".pill").filter(has_text="A").first.click()
+            expect(page.get_by_text("Block 3 · Day 1 of 2").first).to_be_visible()
+            page.get_by_role("button", name="Calendar", exact=True).click()
+            expect(page.get_by_text("December 2026")).to_be_visible()
+            page.locator("[title='Wed, 9 Dec 2026']").click()
+            expect(page.get_by_role("button", name="Today", exact=True)).to_have_class("tab active")
+            page.get_by_role("button", name="Summary", exact=True).click()
+            expect(page.locator(".page")).to_contain_text("Dec")
+            page.get_by_role("button", name="Search", exact=True).click()
+            page.locator("input[type=date]").fill("2026-12-09")
+            expect(page.get_by_text("All shifts on 9 Dec 2026")).to_be_visible()
+            page.get_by_role("button", name="Share this day").click()
+            visible_share = page.evaluate("sharedShift.text")
+            assert "A Shift:" in visible_share
+            page.locator("input[type=date]").fill("2027-02-17")
+            page.get_by_role("button", name="Share this day").click()
+            assert page.evaluate("sharedShift.text").splitlines()[2:] == visible_share.splitlines()[2:]
+            page.locator("input[type=date]").fill("2026-12-09")
+            assert "Previously stored note" not in page.evaluate("sharedShift.text")
+            expect(page.get_by_text("Previously stored note", exact=False)).to_have_count(0)
+            page.emulate_media(color_scheme="light" if mobile else "dark")
+            expect(page.locator("html")).to_have_css("color-scheme", "light" if mobile else "dark")
+            expect(page.locator("#app-wrap")).to_have_css("background-color", "rgb(251, 253, 255)" if mobile else "rgb(8, 11, 16)")
+            expect(page.get_by_text("All shifts on 9 Dec 2026")).to_be_visible()
+            expect(page.get_by_text("Device data", exact=True)).to_have_count(0)
+            expect(page.locator("input[type=file]")).to_have_count(0)
+            page.reload()
+            expect(page.locator("html")).to_have_css("color-scheme", "light" if mobile else "dark")
+            page.wait_for_function("navigator.serviceWorker.controller !== null")
+            offline.set()
+            if os.getenv("SHIFT_TRACKER_URL"):
+                context.set_offline(True)
+            try:
+                page.reload()
+            finally:
+                offline.clear()
+            expect(page.get_by_text("Shift Tracker", exact=True)).to_be_visible()
+            expect(page.locator(".pill")).to_have_count(5)
+            page.emulate_media(color_scheme="dark" if mobile else "light")
+            expect(page.locator("html")).to_have_css("color-scheme","dark" if mobile else "light")
+            page.clock.set_fixed_time(NOW + dt.timedelta(days=1))
+            page.evaluate("window.dispatchEvent(new Event('pageshow'))")
+            page.get_by_role("button", name="Calendar", exact=True).click()
+            expect(page.locator("[title='Thu, 10 Dec 2026']")).to_be_visible()
+            page.locator("[title='Thu, 10 Dec 2026']").click()
+            expect(page.get_by_role("button",name="Back to Today")).to_have_count(0)
+            assert not errors, errors
+            assert not external, external
+            context.close()
+        browser.close()
+    print(f"{engine} mobile and desktop: fixed tab position, rota, appearance, public read-only views, sharing and offline passed.")
+
+
+if __name__ == "__main__":
+    if BASE:
+        run()
+    else:
+        handler = partial(StaticFiles, directory=Path(__file__).resolve().parents[1])
+        with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+            BASE = f"http://127.0.0.1:{server.server_port}/"
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                run()
+            finally:
+                server.shutdown()
+                thread.join()
