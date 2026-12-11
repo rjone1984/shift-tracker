@@ -78,20 +78,20 @@ def run():
             page.get_by_role("button", name="Search", exact=True).click()
             date_input = page.get_by_label("Search by Date", exact=True)
             expect(date_input).to_have_value("")
-            christmas = page.locator(".christmas-lookup")
-            table = christmas.get_by_role("table", name="Christmas Day and night shifts")
+            christmas = page.locator("[data-holiday=christmas]")
+            table = christmas.get_by_role("table", name="Christmas Day rota")
             expect(table).to_be_hidden()
             christmas.locator("summary").click()
             expect(table).to_be_visible()
-            expect(christmas.locator(".christmas-range")).to_have_text("2026–2050")
+            expect(christmas.locator(".holiday-range")).to_have_text("2026–2050")
             expect(table.locator("tbody tr")).to_have_count(25)
             expect(table.get_by_role("rowheader")).to_have_text([str(year) for year in range(2026, 2051)])
-            assert table.locator(".christmas-crew").evaluate_all("""badges => {
+            assert table.locator(".holiday-crew").evaluate_all("""badges => {
                 const colors = new Map([...document.querySelectorAll(".pill")].map(card => [
                     card.firstElementChild.textContent, getComputedStyle(card.firstElementChild).color
                 ]));
                 return colors.size === 5 && new Set(badges.map(badge => badge.textContent)).size === 5 &&
-                    badges.every(badge => getComputedStyle(badge.querySelector(".christmas-crew-dot")).backgroundColor ===
+                    badges.every(badge => getComputedStyle(badge.querySelector(".holiday-crew-dot")).backgroundColor ===
                         colors.get(badge.textContent.trim().slice(-1)));
             }""")
             expect(table.get_by_role("columnheader", name="Day shift", exact=True)).to_be_visible()
@@ -99,12 +99,12 @@ def run():
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
             xmas_2026 = table.get_by_role("row").filter(has=page.get_by_role("rowheader", name="2026", exact=True))
             expect(xmas_2026.get_by_role("rowheader")).to_have_attribute("aria-current", "true")
-            visible_crews = xmas_2026.locator(".christmas-crew").all_text_contents()
+            visible_crews = xmas_2026.locator(".holiday-crew").all_text_contents()
             assert visible_crews == ["Shift A", "Shift E"], visible_crews
-            expect(xmas_2026.locator(".christmas-turn")).to_have_text(["1st day", "1st night"])
+            expect(xmas_2026.locator(".holiday-turn")).to_have_text(["1st day", "1st night"])
             xmas_2027 = table.get_by_role("row").filter(has=page.get_by_role("rowheader", name="2027", exact=True))
-            expect(xmas_2027.locator(".christmas-turn")).to_have_text(["2nd day", "2nd night"])
-            assert table.locator(".christmas-turn").evaluate_all("""labels => labels.length === 50 &&
+            expect(xmas_2027.locator(".holiday-turn")).to_have_text(["2nd day", "2nd night"])
+            assert table.locator(".holiday-turn").evaluate_all("""labels => labels.length === 50 &&
                 labels.every(label => /^(1st|2nd) (day|night)$/.test(label.textContent))""")
             xmas_2026.get_by_role("cell").last.click()
             expect(date_input).to_have_value("2026-12-25")
@@ -121,6 +121,34 @@ def run():
                 assert any(team.split()[-1] + " Shift:" in line and duty.lower() in line.lower()
                            for line in shared.splitlines()), (team, duty, shared)
             date_input.fill("")
+            christmas_filter = christmas.get_by_label("Filter by shift")
+            expect(christmas_filter).to_have_value("")
+            for team in "ABCDE":
+                expected_years = table.get_by_role("row").filter(has_text="Shift " + team).get_by_role("rowheader").all_text_contents()
+                assert 0 < len(expected_years) < 25
+                christmas_filter.select_option(team)
+                expect(table.get_by_role("rowheader")).to_have_text(expected_years)
+                expect(table.locator(".holiday-crew")).to_have_text(["Shift " + team] * len(expected_years))
+                expect(christmas.get_by_role("status")).to_have_text(f"Shift {team} works {len(expected_years)} of these 25 years.")
+                christmas_filter.select_option("")
+            new_year = page.locator("[data-holiday=new-year]")
+            new_year.locator("summary").click()
+            new_year_table = new_year.get_by_role("table", name="New Year’s Day rota")
+            expect(new_year.locator(".holiday-range")).to_have_text("2027–2051")
+            expect(new_year_table.get_by_role("rowheader")).to_have_text([str(y) for y in range(2027, 2052)])
+            first_new_year = new_year_table.get_by_role("row").filter(has=page.get_by_role("rowheader", name="2027", exact=True))
+            expect(first_new_year.locator(".holiday-crew")).to_have_text(["Shift E", "Shift D"])
+            expect(first_new_year.locator(".holiday-turn")).to_have_text(["2nd day", "2nd night"])
+            ny_filter = new_year.get_by_label("Filter by shift")
+            ny_filter.select_option("D")
+            expect(christmas_filter).to_have_value("")
+            assert 0 < new_year_table.locator("tbody tr").count() < 25
+            expect(first_new_year.locator(".holiday-crew")).to_have_text(["Shift D"])
+            first_new_year.get_by_role("button", name="2027", exact=True).click()
+            expect(date_input).to_have_value("2027-01-01")
+            expect(page.get_by_text("All shifts on 1 Jan 2027")).to_be_visible()
+            date_input.fill("")
+            new_year.locator("summary").click()
             christmas.locator("summary").click()
             expect(table).to_be_hidden()
             input_box = date_input.bounding_box()
@@ -165,8 +193,8 @@ def run():
             expect(page.get_by_text("Padeswood Shift Tracker", exact=True)).to_be_visible()
             expect(page.locator(".pill")).to_have_count(5)
             page.get_by_role("button", name="Search", exact=True).click()
-            page.locator(".christmas-lookup summary").click()
-            expect(page.get_by_role("table", name="Christmas Day and night shifts")).to_be_visible()
+            page.locator("[data-holiday=christmas] summary").click()
+            expect(page.get_by_role("table", name="Christmas Day rota")).to_be_visible()
             page.emulate_media(color_scheme="dark" if mobile else "light")
             expect(page.locator("html")).to_have_css("color-scheme","dark" if mobile else "light")
             page.clock.set_fixed_time(NOW + dt.timedelta(days=1))
@@ -178,10 +206,10 @@ def run():
             page.clock.set_fixed_time(dt.datetime(2026, 12, 26, 12, tzinfo=dt.timezone.utc))
             page.evaluate("window.dispatchEvent(new Event('pageshow'))")
             page.get_by_role("button", name="Search", exact=True).click()
-            section = page.locator(".christmas-lookup")
+            section = page.locator("[data-holiday=christmas]")
             if not section.evaluate("(section) => section.open"):
                 section.locator("summary").click()
-            expect(section.locator(".christmas-range")).to_have_text("2027–2051")
+            expect(section.locator(".holiday-range")).to_have_text("2027–2051")
             expect(section.get_by_role("table").locator("tbody tr")).to_have_count(25)
             assert not errors, errors
             assert not external, external
