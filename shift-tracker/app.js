@@ -9,6 +9,8 @@ function renderHolidayLookups(selectDate) {
   const panels = document.createDocumentFragment();
   const holidays = [
     {key: "christmas", title: "Christmas shifts", dayName: "Christmas Day", month: 11, day: 25, ends: "Boxing Day"},
+    {key: "boxing-day", title: "Boxing Day shifts", dayName: "Boxing Day", month: 11, day: 26, ends: "27 December"},
+    {key: "new-years-eve", title: "New Year’s Eve shifts", dayName: "New Year’s Eve", month: 11, day: 31, ends: "New Year’s Day"},
     {key: "new-year", title: "New Year’s Day shifts", dayName: "New Year’s Day", month: 0, day: 1, ends: "2 January"}
   ];
   const saved = renderHolidayLookups.views ??= new Map();
