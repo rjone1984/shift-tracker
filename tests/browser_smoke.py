@@ -83,9 +83,17 @@ def run():
             expect(table).to_be_hidden()
             christmas.locator("summary").click()
             expect(table).to_be_visible()
-            expect(christmas.get_by_role("status")).to_have_text("2025–2029")
-            expect(christmas.get_by_role("button", name="Earlier")).to_be_disabled()
-            expect(table.locator("tbody tr")).to_have_count(5)
+            expect(christmas.locator(".christmas-range")).to_have_text("2026–2050")
+            expect(table.locator("tbody tr")).to_have_count(25)
+            expect(table.get_by_role("rowheader")).to_have_text([str(year) for year in range(2026, 2051)])
+            assert table.locator(".christmas-crew").evaluate_all("""badges => {
+                const colors = new Map([...document.querySelectorAll(".pill")].map(card => [
+                    card.firstElementChild.textContent, getComputedStyle(card.firstElementChild).color
+                ]));
+                return colors.size === 5 && new Set(badges.map(badge => badge.textContent)).size === 5 &&
+                    badges.every(badge => getComputedStyle(badge.querySelector(".christmas-crew-dot")).backgroundColor ===
+                        colors.get(badge.textContent.trim().slice(-1)));
+            }""")
             expect(table.get_by_role("columnheader", name="Day shift", exact=True)).to_be_visible()
             expect(table.get_by_role("columnheader", name="Night shift", exact=True)).to_be_visible()
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
@@ -101,10 +109,6 @@ def run():
                 assert any(team.split()[-1] + " Shift:" in line and duty.lower() in line.lower()
                            for line in shared.splitlines()), (team, duty, shared)
             date_input.fill("")
-            christmas.get_by_role("button", name="Later").click()
-            expect(christmas.get_by_role("status")).to_have_text("2030–2034")
-            christmas.get_by_role("button", name="Earlier").click()
-            expect(christmas.get_by_role("status")).to_have_text("2025–2029")
             christmas.locator("summary").click()
             expect(table).to_be_hidden()
             input_box = date_input.bounding_box()
@@ -159,6 +163,14 @@ def run():
             expect(page.locator("[title='Thu, 10 Dec 2026']")).to_be_visible()
             page.locator("[title='Thu, 10 Dec 2026']").click()
             expect(page.get_by_role("button",name="Back to Today")).to_have_count(0)
+            page.clock.set_fixed_time(dt.datetime(2026, 12, 26, 12, tzinfo=dt.timezone.utc))
+            page.evaluate("window.dispatchEvent(new Event('pageshow'))")
+            page.get_by_role("button", name="Search", exact=True).click()
+            section = page.locator(".christmas-lookup")
+            if not section.evaluate("(section) => section.open"):
+                section.locator("summary").click()
+            expect(section.locator(".christmas-range")).to_have_text("2027–2051")
+            expect(section.get_by_role("table").locator("tbody tr")).to_have_count(25)
             assert not errors, errors
             assert not external, external
             context.close()
