@@ -99,8 +99,13 @@ def run():
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
             xmas_2026 = table.get_by_role("row").filter(has=page.get_by_role("rowheader", name="2026", exact=True))
             expect(xmas_2026.get_by_role("rowheader")).to_have_attribute("aria-current", "true")
-            visible_crews = xmas_2026.get_by_role("cell").all_text_contents()
+            visible_crews = xmas_2026.locator(".christmas-crew").all_text_contents()
             assert visible_crews == ["Shift A", "Shift E"], visible_crews
+            expect(xmas_2026.locator(".christmas-turn")).to_have_text(["1st day", "1st night"])
+            xmas_2027 = table.get_by_role("row").filter(has=page.get_by_role("rowheader", name="2027", exact=True))
+            expect(xmas_2027.locator(".christmas-turn")).to_have_text(["2nd day", "2nd night"])
+            assert table.locator(".christmas-turn").evaluate_all("""labels => labels.length === 50 &&
+                labels.every(label => /^(1st|2nd) (day|night)$/.test(label.textContent))""")
             date_input.fill("2026-12-25")
             expect(page.get_by_text("All shifts on 25 Dec 2026")).to_be_visible()
             page.get_by_role("button", name="Share this day").click()

@@ -12,7 +12,11 @@ function renderChristmasLookup() {
       if (status(shift, date) !== code) continue;
       const dot = h("span", {class: "christmas-crew-dot", "aria-hidden": "true",
         style: {backgroundColor: shift.color}});
-      cell.append(h("span", {class: "christmas-crew"}, dot, "Shift " + shift.id));
+      const ordinal = status(shift, addDays(date, -1)) === code ? "2nd" : "1st";
+      const duty = code === "D" ? "day" : "night";
+      cell.append(h("span", {class: "christmas-assignment"},
+        h("span", {class: "christmas-crew"}, dot, "Shift " + shift.id),
+        h("span", {class: "christmas-turn"}, ordinal + " " + duty)));
     }
     if (!cell.childElementCount) cell.textContent = "None on rota";
     return cell;
