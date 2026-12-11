@@ -106,8 +106,15 @@ def run():
             expect(xmas_2027.locator(".christmas-turn")).to_have_text(["2nd day", "2nd night"])
             assert table.locator(".christmas-turn").evaluate_all("""labels => labels.length === 50 &&
                 labels.every(label => /^(1st|2nd) (day|night)$/.test(label.textContent))""")
-            date_input.fill("2026-12-25")
+            xmas_2026.get_by_role("cell").last.click()
+            expect(date_input).to_have_value("2026-12-25")
+            expect(page.locator("#search-date-results")).to_be_focused()
             expect(page.get_by_text("All shifts on 25 Dec 2026")).to_be_visible()
+            xmas_2027.get_by_role("button", name="2027", exact=True).press("Enter")
+            expect(date_input).to_have_value("2027-12-25")
+            expect(page.get_by_text("All shifts on 25 Dec 2027")).to_be_visible()
+            xmas_2026.get_by_role("button", name="2026", exact=True).click()
+            expect(date_input).to_have_value("2026-12-25")
             page.get_by_role("button", name="Share this day").click()
             shared = page.evaluate("sharedShift.text")
             for team, duty in zip(visible_crews, ("Day", "Night")):
