@@ -1,11 +1,13 @@
 """Run the Shift Tracker smoke tests using Playwright Chromium or WebKit."""
 import datetime as dt
 import os
+import re
 import socket
 import threading
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -214,8 +216,47 @@ def run():
             assert not errors, errors
             assert not external, external
             context.close()
+        context = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True,
+                                      has_touch=True, reduced_motion="reduce")
+        page = context.new_page()
+        page.clock.set_fixed_time(NOW)
+        page.goto(BASE, wait_until="networkidle")
+        body = page.locator("body")
+        expect(body).to_have_attribute("data-motion-style", "original")
+        expect(body).to_have_attribute("data-motion-always", "no")
+        expect(page.locator(".hero-emoji").first).to_have_css("animation-name", "none")
+
+        parts = urlsplit(page.url)
+        preview = urlunsplit(parts._replace(query=urlencode(dict(parse_qs(parts.query), motion="enhanced"), doseq=True)))
+        page.goto(preview, wait_until="networkidle")
+        expect(body).to_have_attribute("data-motion-style", "enhanced")
+        expect(body).to_have_attribute("data-motion-always", "yes")
+        for team, expected in [("A", "motionSolarLift"), ("E", "motionMoonSail"),
+                               ("B", "motionBedSway"), ("D", "motionPlaneArc")]:
+            page.locator(".pill").filter(has_text=re.compile(r"^" + team)).first.click()
+            expect(page.locator(".hero-emoji").first).to_have_css("animation-name", expected)
+            expect(page.locator(".hero-emoji").first).to_have_css("animation-iteration-count", "infinite")
+        expect(page.locator(".plane-smoke").first).to_have_css("animation-name", "motionContrail")
+        settings = page.locator(".motion-settings")
+        settings.locator("summary").click()
+        settings.get_by_role("button", name="Keep this preview").click()
+        assert "motion=" not in page.url
+        page.reload(wait_until="networkidle")
+        expect(body).to_have_attribute("data-motion-style", "enhanced")
+        expect(body).to_have_attribute("data-motion-always", "yes")
+        settings.locator("summary").click()
+        settings.get_by_label("Animation style").select_option("original")
+        expect(body).to_have_attribute("data-motion-style", "original")
+        expect(body).to_have_attribute("data-motion-always", "yes")
+        page.locator(".pill").filter(has_text=re.compile(r"^D")).first.click()
+        expect(page.locator(".hero-emoji").first).to_have_css("animation-name", "heroPlaneGlide")
+        settings.get_by_label("Always animate in Shift Tracker").uncheck()
+        expect(body).to_have_attribute("data-motion-always", "no")
+        expect(page.locator(".hero-emoji").first).to_have_css("animation-name", "none")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        context.close()
         browser.close()
-    print(f"{engine} mobile and desktop: fixed tab position, rota, appearance, public read-only views, sharing and offline passed.")
+    print(f"{engine} mobile and desktop: rota, motion preview and revert, sharing and offline passed.")
 
 
 if __name__ == "__main__":

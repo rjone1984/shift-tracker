@@ -94,3 +94,47 @@ function renderHolidayLookup({key, title, dayName, month, day, ends}, saved, sel
   draw();
   return lookup;
 }
+
+function installTrackerMotion() {
+  const style = document.getElementById("tracker-motion-style");
+  const always = document.getElementById("tracker-motion-always");
+  const keep = document.getElementById("tracker-motion-keep");
+  const notice = document.getElementById("tracker-motion-status");
+  const settings = document.getElementById("tracker-motion-settings");
+  const storageKey = "padeswood.shift-tracker.motion";
+  let preference = null;
+  try { preference = JSON.parse(localStorage.getItem(storageKey)); } catch {}
+  const url = new URL(location.href);
+  const preview = url.searchParams.get("motion") === "enhanced";
+
+  style.value = preview || preference?.style === "enhanced" ? "enhanced" : "original";
+  always.checked = preview || preference?.always === true;
+  keep.hidden = !preview;
+
+  function apply() {
+    document.body.dataset.motionStyle = style.value;
+    document.body.dataset.motionAlways = always.checked ? "yes" : "no";
+  }
+
+  function save() {
+    apply();
+    try {
+      localStorage.setItem(storageKey, JSON.stringify({style: style.value, always: always.checked}));
+      if (url.searchParams.has("motion")) {
+        url.searchParams.delete("motion");
+        history.replaceState(history.state, "", url);
+      }
+      keep.hidden = true;
+      notice.textContent = "Saved on this device.";
+    } catch {
+      notice.textContent = "Applied for this visit.";
+    }
+  }
+
+  style.addEventListener("change", save);
+  always.addEventListener("change", save);
+  keep.addEventListener("click", save);
+  settings.hidden = false;
+  apply();
+}
+installTrackerMotion();
