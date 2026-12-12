@@ -151,7 +151,23 @@ function renderHolidayLookup({key, title, dayName, month, day, ends}, saved, sel
   const app = document.getElementById("app");
   if (!app) return;
   const controls = 'button,a,input,select,textarea,summary,label,[contenteditable]:not([contenteditable="false"]),[role="button"],[role="tab"],[role="slider"]';
-  let start = null, guardUntil = 0;
+  let start = null, guardUntil = 0, dragPanel = null, dragDistance = 0, spring = null;
+  const transform = x => "translate3d(" + x + "px,0,0)";
+  function returnToRest(animate = true) {
+    const panel = dragPanel, distance = dragDistance;
+    dragPanel = null;
+    dragDistance = 0;
+    if (!panel) return;
+    if (animate && distance && panel.isConnected && typeof panel.animate === "function") {
+      // A short, soft overshoot makes the small elastic offset settle cleanly.
+      spring = panel.animate([
+        { transform: transform(distance), offset: 0 },
+        { transform: transform(-distance * .09), offset: .64 },
+        { transform: transform(0), offset: 1 }
+      ], { duration: 330, easing: "cubic-bezier(.22,.8,.36,1)" });
+    }
+    panel.style.removeProperty("transform");
+  }
   function isHorizontalScroller(element) {
     for (let node = element; node && node !== app; node = node.parentElement) {
       if (node.scrollWidth > node.clientWidth + 2 && /^(auto|scroll|overlay)$/.test(getComputedStyle(node).overflowX)) return true;
@@ -162,22 +178,44 @@ function renderHolidayLookup({key, title, dayName, month, day, ends}, saved, sel
     start = null;
     guardUntil = 0;
     const target = event.target;
-    if (event.touches.length !== 1 || !(target instanceof Element) || target.closest(controls) || isHorizontalScroller(target)) return;
+    if (event.touches.length !== 1) { returnToRest(); return; }
+    spring?.cancel();
+    spring = null;
+    if (!(target instanceof Element) || target.closest(controls) || isHorizontalScroller(target)) return;
     const touch = event.touches[0];
     if (touch.clientX <= 24 || touch.clientX >= document.documentElement.clientWidth - 24) return;
     start = { id: touch.identifier, x: touch.clientX, y: touch.clientY };
   }, { passive: true });
   app.addEventListener("touchmove", event => {
     if (!start) return;
-    if (event.touches.length !== 1) { start = null; return; }
-    const touch = event.touches[0];
-    const x = Math.abs(touch.clientX - start.x), y = Math.abs(touch.clientY - start.y);
-    if (touch.identifier !== start.id || (y >= 12 && y > x)) start = null;
-  }, { passive: true });
-  app.addEventListener("touchcancel", () => { start = null; }, { passive: true });
+    if (event.touches.length !== 1) { start = null; returnToRest(); return; }
+    const touch = event.touches[0], dx = touch.clientX - start.x;
+    const x = Math.abs(dx), y = Math.abs(touch.clientY - start.y);
+    if (touch.identifier !== start.id || (!dragPanel && y >= 12 && y > x)) {
+      start = null;
+      returnToRest();
+      return;
+    }
+    if (!dragPanel && (x < 10 || x < y * 1.6)) return;
+    const outward = (S.focus === SHIFTS[0]?.id && dx > 0) ||
+      (S.focus === SHIFTS[SHIFTS.length - 1]?.id && dx < 0);
+    if (!outward) { returnToRest(false); return; }
+    if (!dragPanel?.isConnected) dragPanel = document.getElementById("tracker-view");
+    if (!dragPanel) return;
+    if (event.cancelable) event.preventDefault();
+    // Fast at first, with increasing resistance and a hard visual limit.
+    dragDistance = Math.sign(dx) * 28 * (1 - Math.exp(-x / 70));
+    dragPanel.style.setProperty("transform", transform(dragDistance));
+  }, { passive: false });
+  app.addEventListener("touchcancel", () => { start = null; returnToRest(); }, { passive: true });
   app.addEventListener("touchend", event => {
-    const from = start;
+    const from = start, stretched = !!dragPanel;
     start = null;
+    returnToRest();
+    if (stretched) {
+      if (event.cancelable) event.preventDefault();
+      guardUntil = performance.now() + 350;
+    }
     if (!from || event.touches.length || event.changedTouches.length !== 1) return;
     const touch = event.changedTouches[0];
     if (touch.identifier !== from.id) return;
