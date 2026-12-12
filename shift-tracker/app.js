@@ -7,16 +7,18 @@ const _0x289f5c=_0x32e8;(function(_0x3d56ed,_0x5e7070){const _0xea9a5f=_0x32e8,_
     renderSearchResults(results);
     refreshTrackerShiftCards();
   }
+  function setSearchDate(date) {
+    dateInput.value = [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+      .map((part, i) => String(part).padStart(i ? 2 : 4, "0")).join("-");
+    updateResults();
+  }
   function stepDate(offset) {
     const base = todayAtMidnight();
     if (dateInput.value) {
       const [year, month, day] = dateInput.value.split("-").map(Number);
       base.setFullYear(year, month - 1, day);
     }
-    const next = addDays(base, offset);
-    dateInput.value = [next.getFullYear(), next.getMonth() + 1, next.getDate()]
-      .map((part, i) => String(part).padStart(i ? 2 : 4, "0")).join("-");
-    updateResults();
+    setSearchDate(addDays(base, offset));
   }
   function stepButton(symbol, label, offset) {
     return h("button", {type: "button", class: "nav-btn", "aria-label": label,
@@ -29,6 +31,8 @@ const _0x289f5c=_0x32e8;(function(_0x3d56ed,_0x5e7070){const _0xea9a5f=_0x32e8,_
   renderSearchResults(results);
   return h("div", {class: "page"},
     h("label", {for: id, class: "search-date-label"}, "Search by Date"),
+    h("button", {type: "button", class: "today-btn search-date-today", "aria-label": "Jump to today",
+      "aria-controls": results.id, onClick: () => setSearchDate(todayAtMidnight())}, "Today"),
     h("div", {class: "search-date-stepper"},
       stepButton("−", "Previous day", -1), dateInput, stepButton("+", "Next day", 1)),
     results);
