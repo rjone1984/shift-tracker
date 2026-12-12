@@ -145,3 +145,62 @@ function renderHolidayLookup({key, title, dayName, month, day, ends}, saved, sel
   draw();
   return lookup;
 }
+
+/* Touch navigation shares the same shift state as the A–E cards. */
+(function enableShiftSwipe() {
+  const app = document.getElementById("app");
+  if (!app) return;
+  const controls = 'button,a,input,select,textarea,summary,label,[contenteditable]:not([contenteditable="false"]),[role="button"],[role="tab"],[role="slider"]';
+  let start = null, guardUntil = 0;
+  function isHorizontalScroller(element) {
+    for (let node = element; node && node !== app; node = node.parentElement) {
+      if (node.scrollWidth > node.clientWidth + 2 && /^(auto|scroll|overlay)$/.test(getComputedStyle(node).overflowX)) return true;
+    }
+    return false;
+  }
+  app.addEventListener("touchstart", event => {
+    start = null;
+    guardUntil = 0;
+    const target = event.target;
+    if (event.touches.length !== 1 || !(target instanceof Element) || target.closest(controls) || isHorizontalScroller(target)) return;
+    const touch = event.touches[0];
+    if (touch.clientX <= 24 || touch.clientX >= document.documentElement.clientWidth - 24) return;
+    start = { id: touch.identifier, x: touch.clientX, y: touch.clientY };
+  }, { passive: true });
+  app.addEventListener("touchmove", event => {
+    if (!start) return;
+    if (event.touches.length !== 1) { start = null; return; }
+    const touch = event.touches[0];
+    const x = Math.abs(touch.clientX - start.x), y = Math.abs(touch.clientY - start.y);
+    if (touch.identifier !== start.id || (y >= 12 && y > x)) start = null;
+  }, { passive: true });
+  app.addEventListener("touchcancel", () => { start = null; }, { passive: true });
+  app.addEventListener("touchend", event => {
+    const from = start;
+    start = null;
+    if (!from || event.touches.length || event.changedTouches.length !== 1) return;
+    const touch = event.changedTouches[0];
+    if (touch.identifier !== from.id) return;
+    const dx = touch.clientX - from.x, dy = touch.clientY - from.y;
+    if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.6) return;
+    if (event.cancelable) event.preventDefault();
+    guardUntil = performance.now() + 350;
+    const index = SHIFTS.findIndex(shift => shift.id === S.focus);
+    const direction = dx < 0 ? 1 : -1;
+    const next = SHIFTS[index + direction];
+    if (index < 0 || !next) return;
+    set({focus: next.id});
+    const view = document.querySelector("#tracker-view > .page");
+    if (typeof view?.animate === "function") {
+      view.classList.add("shift-swipe-arrival");
+      view.animate([{ transform: "translate3d(" + (direction * 18) + "px,0,0)", opacity: .72 },
+        { transform: "translate3d(0,0,0)", opacity: 1 }], { duration: 250, easing: "cubic-bezier(.22,1,.36,1)" });
+    }
+  }, { passive: false });
+  app.addEventListener("click", event => {
+    if (event.detail && performance.now() < guardUntil) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  }, true);
+}());
