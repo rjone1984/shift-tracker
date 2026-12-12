@@ -136,7 +136,7 @@ body:not(.basic-mode) :is(.hero-emoji-wrap.plane .plane-smoke,.mini-emoji-wrap.p
 }
 @keyframes motionNavLight{0%,100%{opacity:.24;transform:scale(.85)}52%{opacity:.79;transform:scale(1.12)}}
 
-body .suite-divider::before{animation:motionDividerSweep 7.2s ease-in-out infinite!important}
+body .suite-divider::before{background-image:linear-gradient(90deg,transparent,var(--tracker-shift-sweep,var(--st-line-accent,var(--divider-accent,var(--accent2)))),transparent);animation:motionDividerSweep 7.2s ease-in-out infinite!important}
 @keyframes motionDividerSweep{0%,100%{background-position:0 50%;opacity:.28}50%{background-position:100% 50%;opacity:.59}}
 
 :root{
@@ -245,6 +245,6 @@ body .suite-divider::before{animation:motionDividerSweep 7.2s ease-in-out infini
   </footer>
 </div>
 
-<script src="./app.js?v=19" integrity="sha384-XOddSa9bvtCSXK7/j/7owsn8ffTuRAdWLJHXMxZb0aUHdirsqOxQhsl9rNnOJmwd"></script>
+<script src="./app.js?v=20" integrity="sha384-J/uRqCE8vcQt0anJCn4qG7j8S0P/ICuEFM4Y8uvyPLqi7zLskhikWRcfpfvOIHuK"></script>
 </body>
 </html>
