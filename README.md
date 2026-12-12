@@ -1,10 +1,10 @@
 # Padeswood Shift Tracker
 
-[Open Shift Tracker](https://rjone1984.github.io/shift-tracker/). Anyone can view the rota. No sign-in or database is needed.
+[Open Shift Tracker](https://rjone1984.github.io/shift-tracker/shift-tracker/index.html). The rota is public and read-only. No sign-in or database is needed.
 
-- **Today** shows the rota for the selected shift (A–E). Use the arrows to look ahead or back.
-- **Calendar** shows all five shifts. Tap a date to open its day view.
-- **Summary** shows upcoming shifts. **Search** looks up a date and lets you share that day’s rota. Open **Christmas shifts** or **New Year’s Day shifts** for the next 25 years, or filter by team. Tap a year to see the full rota.
-- Light and dark appearance follow your device settings.
+- **Today:** Select or swipe between shifts A–E. Use the arrows to move by day.
+- **Calendar and Summary:** See all five shifts in the calendar or scan upcoming shifts.
+- **Search:** Pick a date, step back or forward one day, or tap **Back to Today**. You can share the selected day’s rota.
+- **Christmas & New Year** (**Holidays** on smaller screens): Check Christmas Day, Boxing Day, New Year’s Eve and New Year’s Day for the next 25 years. Filter by shift, or tap a year to open its date in Search.
 
-The app is read-only and does not store personal entries. It can open offline after it has loaded successfully online.
+The app follows your device’s light or dark mode. The direct app link works offline after an online visit has finished saving the app on that device.

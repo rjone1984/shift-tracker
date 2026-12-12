@@ -7,6 +7,7 @@ import threading
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -26,6 +27,12 @@ class StaticFiles(SimpleHTTPRequestHandler):
     def log_message(self, *args):
         pass
 NOW = dt.datetime(2026, 12, 9, 12, tzinfo=dt.timezone.utc)
+
+
+def open_holidays(page):
+    tab = page.get_by_role("button", name="Christmas & New Year", exact=True)
+    tab.click()
+    expect(tab).to_have_attribute("aria-pressed", "true")
 
 
 def run():
@@ -48,7 +55,7 @@ def run():
             errors, external = [], []
             page.on("console", lambda msg: errors.append(msg.text) if "Content Security Policy" in msg.text else None)
             page.on("pageerror", lambda error: errors.append(str(error)))
-            page.on("request", lambda request: external.append(request.url) if not request.url.startswith(BASE) else None)
+            page.on("request", lambda request: external.append(request.url) if urlsplit(request.url)[:2] != urlsplit(BASE)[:2] else None)
             page.goto(BASE, wait_until="networkidle")
             expect(page.locator("h1")).to_have_text("Padeswood Shift Tracker")
             page.evaluate("""() => Promise.all(document.body.getAnimations().map(a => a.finished.catch(() => {})))""")
@@ -80,6 +87,7 @@ def run():
             page.get_by_role("button", name="Search", exact=True).click()
             date_input = page.get_by_label("Search by Date", exact=True)
             expect(date_input).to_have_value("")
+            open_holidays(page)
             christmas = page.locator("[data-holiday=christmas]")
             table = christmas.get_by_role("table", name="Christmas Day rota")
             expect(table).to_be_hidden()
@@ -112,10 +120,16 @@ def run():
             expect(date_input).to_have_value("2026-12-25")
             expect(page.locator("#search-date-results")).to_be_focused()
             expect(page.get_by_text("All shifts on 25 Dec 2026")).to_be_visible()
+            open_holidays(page)
             xmas_2027.get_by_role("button", name="2027", exact=True).press("Enter")
             expect(date_input).to_have_value("2027-12-25")
             expect(page.get_by_text("All shifts on 25 Dec 2027")).to_be_visible()
+            open_holidays(page)
             xmas_2026.get_by_role("button", name="2026", exact=True).click()
+            expect(date_input).to_have_value("2026-12-25")
+            page.get_by_role("button", name="Next day", exact=True).click()
+            expect(date_input).to_have_value("2026-12-26")
+            page.get_by_role("button", name="Previous day", exact=True).click()
             expect(date_input).to_have_value("2026-12-25")
             page.get_by_role("button", name="Share this day").click()
             shared = page.evaluate("sharedShift.text")
@@ -123,6 +137,7 @@ def run():
                 assert any(team.split()[-1] + " Shift:" in line and duty.lower() in line.lower()
                            for line in shared.splitlines()), (team, duty, shared)
             date_input.fill("")
+            open_holidays(page)
             christmas_filter = christmas.get_by_label("Filter by shift")
             expect(christmas_filter).to_have_value("")
             for team in "ABCDE":
@@ -149,10 +164,10 @@ def run():
             first_new_year.get_by_role("button", name="2027", exact=True).click()
             expect(date_input).to_have_value("2027-01-01")
             expect(page.get_by_text("All shifts on 1 Jan 2027")).to_be_visible()
+            page.get_by_role("button", name="Back to Today", exact=False).click()
+            expect(date_input).to_have_value("2026-12-09")
+            expect(page.get_by_text("All shifts on 9 Dec 2026")).to_be_visible()
             date_input.fill("")
-            new_year.locator("summary").click()
-            christmas.locator("summary").click()
-            expect(table).to_be_hidden()
             input_box = date_input.bounding_box()
             panel_box = page.locator("#tracker-view").bounding_box()
             assert input_box["width"] <= min(256, panel_box["width"])
@@ -194,7 +209,7 @@ def run():
                 offline.clear()
             expect(page.get_by_text("Padeswood Shift Tracker", exact=True)).to_be_visible()
             expect(page.locator(".pill")).to_have_count(5)
-            page.get_by_role("button", name="Search", exact=True).click()
+            open_holidays(page)
             page.locator("[data-holiday=christmas] summary").click()
             expect(page.get_by_role("table", name="Christmas Day rota")).to_be_visible()
             page.emulate_media(color_scheme="dark" if mobile else "light")
@@ -207,7 +222,7 @@ def run():
             expect(page.get_by_role("button",name="Back to Today")).to_have_count(0)
             page.clock.set_fixed_time(dt.datetime(2026, 12, 26, 12, tzinfo=dt.timezone.utc))
             page.evaluate("window.dispatchEvent(new Event('pageshow'))")
-            page.get_by_role("button", name="Search", exact=True).click()
+            open_holidays(page)
             section = page.locator("[data-holiday=christmas]")
             if not section.evaluate("(section) => section.open"):
                 section.locator("summary").click()
